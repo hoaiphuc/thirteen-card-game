@@ -1,15 +1,20 @@
 using UnityEngine;
 using System.Collections.Generic;
+using System.Linq;
 
 public class DeckManager : MonoBehaviour
 {
     public GameObject cardPrefab;
     public List<Sprite> deckSprites;
-    public Transform[] playerHands; // Drag your 4 Hand objects here
+    public Transform[] playerHands;
 
-    // This is the function the button will call
+    [Header("Hand Layout Settings")]
+    public float cardSpacing = 0.5f; // Adjust this to control how much cards overlap
+    public int sortingOrderBase = 10; // Starting sorting order for the first card
+
     public void DealCardsToPlayers()
     {
+        ClearOldCards();
         ShuffleDeck();
 
         int cardsPerPlayer = 13;
@@ -17,21 +22,45 @@ public class DeckManager : MonoBehaviour
 
         for (int i = 0; i < playerHands.Length; i++)
         {
+            // Calculate the starting X position so the hand is perfectly centered
+            // Total width of the hand is (number of cards - 1) * spacing
+            float totalWidth = (cardsPerPlayer - 1) * cardSpacing;
+            float startX = -totalWidth / 2f;
+
             for (int j = 0; j < cardsPerPlayer; j++)
             {
                 if (cardIndex >= deckSprites.Count) break;
 
-                // Calculate a small offset so cards don't stack perfectly on top of each other
-                Vector3 offset = new Vector3(j * 0.3f, 0, 0);
-                Vector3 spawnPos = playerHands[i].position + offset;
+                // 1. Create the card as a child of the player hand
+                GameObject newCard = Instantiate(cardPrefab, playerHands[i]);
 
-                GameObject newCard = Instantiate(cardPrefab, spawnPos, Quaternion.identity);
-                newCard.GetComponent<CardDisplay>().SetCardVisual(deckSprites[cardIndex]);
+                // 2. Set the Local Position (relative to the player hand)
+                // Cards move only on the X axis to create the horizontal line
+                newCard.transform.localPosition = new Vector3(startX + (j * cardSpacing), 0, 0);
+                newCard.transform.localRotation = Quaternion.identity; // Keep them straight
 
-                // Set the hand as the parent to keep the Hierarchy clean
-                newCard.transform.SetParent(playerHands[i]);
+                // 3. Set Visuals and Name
+                CardDisplay display = newCard.GetComponent<CardDisplay>();
+                AssignCardData(newCard, deckSprites[cardIndex]);
+                newCard.name = "Card_" + deckSprites[cardIndex].name;
+
+                // 4. FIX SORTING: Set the sorting order so each card is on top of the last one
+                // The SpriteRenderer needs a higher order to appear in front
+                SpriteRenderer sr = newCard.GetComponent<SpriteRenderer>();
+                sr.sortingOrder = sortingOrderBase + j;
 
                 cardIndex++;
+            }
+        }
+    }
+
+    void ClearOldCards()
+    {
+        foreach (Transform hand in playerHands)
+        {
+            foreach (Transform child in hand)
+            {
+                Destroy(child.gameObject);
             }
         }
     }
@@ -45,5 +74,49 @@ public class DeckManager : MonoBehaviour
             deckSprites[i] = deckSprites[randomIndex];
             deckSprites[randomIndex] = temp;
         }
+    }
+
+    public void SortPlayer1Hand()
+    {
+        Transform hand = playerHands[0]; // Player 1
+        List<CardDisplay> cardsInHand = new List<CardDisplay>();
+
+        // 1. Collect all cards currently in hand
+        foreach (Transform child in hand)
+        {
+            cardsInHand.Add(child.GetComponent<CardDisplay>());
+        }
+
+        // 2. Sort the list using the Thirteen logic
+        cardsInHand = cardsInHand.OrderBy(c => c.GetThirteenSortValue()).ToList();
+
+        // 3. Re-position them horizontally
+        float totalWidth = (cardsInHand.Count - 1) * cardSpacing;
+        float startX = -totalWidth / 2f;
+
+        for (int i = 0; i < cardsInHand.Count; i++)
+        {
+            cardsInHand[i].transform.localPosition = new Vector3(startX + (i * cardSpacing), 0, 0);
+            cardsInHand[i].GetComponent<SpriteRenderer>().sortingOrder = sortingOrderBase + i;
+        }
+    }
+    // Helper to read the sprite name and get rank/suit
+    void AssignCardData(GameObject cardObj, Sprite sprite)
+    {
+        string n = sprite.name.ToLower();
+        int rank = 0;
+        int suit = 0;
+
+        // Get Rank (e.g., "1_club" -> 1)
+        string[] parts = n.Split('_');
+        int.TryParse(parts[0], out rank);
+
+        // Get Suit
+        if (n.Contains("spade")) suit = 0;
+        else if (n.Contains("club")) suit = 1;
+        else if (n.Contains("diamond")) suit = 2;
+        else if (n.Contains("heart")) suit = 3;
+
+        cardObj.GetComponent<CardDisplay>().SetCardVisual(sprite, rank, suit);
     }
 }

@@ -7,13 +7,52 @@ public class CardDisplay : MonoBehaviour
     // Values for sorting
     public int rank; // 1 (Ace) to 13 (King)
     public int suit; // 0: Spade, 1: Club, 2: Diamond, 3: Heart
+    private bool isSelected = false;
+    private Vector3 originalPosition;
+    private float selectionOffset = 0.5f; // How much it moves up
 
     public void SetCardVisual(Sprite newSprite, int r, int s)
     {
         spriteRenderer.sprite = newSprite;
         rank = r;
         suit = s;
+        originalPosition = transform.localPosition;
+
+        BoxCollider2D col = GetComponent<BoxCollider2D>();
+        if (col != null)
+        {
+            col.size = spriteRenderer.bounds.size;
+        }
     }
+
+    // Called when the card is clicked/touched
+    private void OnMouseDown()
+    {
+        ToggleSelection();
+    }
+
+    public void ToggleSelection()
+    {
+        isSelected = !isSelected;
+
+        // We must keep the current Z position so the right-over-left physics stays active
+        float currentZ = transform.localPosition.z;
+
+        if (isSelected)
+        {
+            // Move up, but keep the Z value assigned during sorting
+            transform.localPosition = new Vector3(transform.localPosition.x, selectionOffset, currentZ);
+        }
+        else
+        {
+            // Move back down, keeping the same Z value
+            transform.localPosition = new Vector3(transform.localPosition.x, 0, currentZ);
+        }
+
+        FindObjectOfType<DeckManager>().CheckSelectedCards();
+    }
+
+    public bool IsSelected() => isSelected;
 
     // This calculates the "Thirteen" power level
     public int GetThirteenSortValue()

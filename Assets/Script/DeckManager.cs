@@ -12,6 +12,13 @@ public class DeckManager : MonoBehaviour
     public float cardSpacing = 0.5f; // Adjust this to control how much cards overlap
     public int sortingOrderBase = 10; // Starting sorting order for the first card
 
+    public GameObject hitButton;
+
+    private void Start()
+    {
+        if (hitButton != null) hitButton.SetActive(false);
+    }
+
     public void DealCardsToPlayers()
     {
         ClearOldCards();
@@ -36,7 +43,8 @@ public class DeckManager : MonoBehaviour
 
                 // 2. Set the Local Position (relative to the player hand)
                 // Cards move only on the X axis to create the horizontal line
-                newCard.transform.localPosition = new Vector3(startX + (j * cardSpacing), 0, 0);
+                float zOffset = j * -0.01f; // Right cards are closer to the camera
+                newCard.transform.localPosition = new Vector3(startX + (j * cardSpacing), 0, zOffset);
                 newCard.transform.localRotation = Quaternion.identity; // Keep them straight
 
                 // 3. Set Visuals and Name
@@ -96,8 +104,12 @@ public class DeckManager : MonoBehaviour
 
         for (int i = 0; i < cardsInHand.Count; i++)
         {
-            cardsInHand[i].transform.localPosition = new Vector3(startX + (i * cardSpacing), 0, 0);
+            float zOffset = i * -0.01f;
+
+            cardsInHand[i].transform.localPosition = new Vector3(startX + (i * cardSpacing), 0, zOffset);
+
             cardsInHand[i].GetComponent<SpriteRenderer>().sortingOrder = sortingOrderBase + i;
+            cardsInHand[i].transform.SetSiblingIndex(i);
         }
     }
     // Helper to read the sprite name and get rank/suit
@@ -118,5 +130,31 @@ public class DeckManager : MonoBehaviour
         else if (n.Contains("heart")) suit = 3;
 
         cardObj.GetComponent<CardDisplay>().SetCardVisual(sprite, rank, suit);
+    }
+
+    //Choose card function
+    // Check if any cards are popped up
+    public void CheckSelectedCards()
+    {
+        bool anySelected = false;
+
+        // Look through Player 1's hand
+        foreach (Transform child in playerHands[0])
+        {
+            if (child.GetComponent<CardDisplay>().IsSelected())
+            {
+                anySelected = true;
+                break;
+            }
+        }
+
+        // Show button if at least one card is up
+        if (hitButton != null) hitButton.SetActive(anySelected);
+    }
+
+    public void OnHitButtonPressed()
+    {
+        Debug.Log("Playing selected cards!");
+        // Add your logic here to remove cards from hand or move to center
     }
 }

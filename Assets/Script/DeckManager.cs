@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
+using System.Collections;
 
 public class DeckManager : MonoBehaviour
 {
@@ -12,7 +13,15 @@ public class DeckManager : MonoBehaviour
     public float cardSpacing = 0.5f; // Adjust this to control how much cards overlap
     public int sortingOrderBase = 10; // Starting sorting order for the first card
 
+    [Header("Discard Settings")]
+    public Transform discardPile; // Create an empty GameObject in Scene and assign here
+    public float discardSpacing = 0.5f;
     public GameObject hitButton;
+
+
+    private int currentTurn = 0; // 0 = Player, 1-3 = AI
+    private List<CardDisplay> lastPlayedCards = new List<CardDisplay>();
+    private HandLogic.HandType lastHandType = HandLogic.HandType.Invalid;
 
     private void Start()
     {
@@ -70,6 +79,11 @@ public class DeckManager : MonoBehaviour
             {
                 Destroy(child.gameObject);
             }
+        }
+
+        foreach (Transform child in discardPile)
+        {
+            Destroy(child.gameObject);
         }
     }
 
@@ -136,25 +150,94 @@ public class DeckManager : MonoBehaviour
     // Check if any cards are popped up
     public void CheckSelectedCards()
     {
-        bool anySelected = false;
-
-        // Look through Player 1's hand
+        List<CardDisplay> selected = new List<CardDisplay>();
         foreach (Transform child in playerHands[0])
         {
             if (child.GetComponent<CardDisplay>().IsSelected())
-            {
-                anySelected = true;
-                break;
-            }
+                selected.Add(child.GetComponent<CardDisplay>());
         }
 
-        // Show button if at least one card is up
-        if (hitButton != null) hitButton.SetActive(anySelected);
+        HandLogic.HandType currentType = HandLogic.GetHandType(selected);
+
+        // Only show button if it's a valid hand and beats the last play
+        bool isLegal = (currentType != HandLogic.HandType.Invalid);
+        if (hitButton != null) hitButton.SetActive(isLegal && currentTurn == 0);
     }
 
     public void OnHitButtonPressed()
     {
-        Debug.Log("Playing selected cards!");
-        // Add your logic here to remove cards from hand or move to center
+        List<CardDisplay> selectedCards = new List<CardDisplay>();
+
+        // 1. Collect the selected cards
+        foreach (Transform child in playerHands[0])
+        {
+            CardDisplay card = child.GetComponent<CardDisplay>();
+            if (card.IsSelected())
+            {
+                selectedCards.Add(card);
+            }
+        }
+
+        hitButton.SetActive(false);
+
+        ExecuteMove(selectedCards);
+        EndTurn();
+    }
+
+    public void EndTurn()
+    {
+        currentTurn = (currentTurn + 1) % 4; // Move to next player
+
+        if (currentTurn != 0) // If it's AI's turn
+        {
+            StartCoroutine(AIPlayRoutine(currentTurn));
+        }
+    }
+
+    private System.Collections.IEnumerator AIPlayRoutine(int aiIndex)
+    {
+        yield return new WaitForSeconds(2.5f); // Delay so player can see what's happening
+
+        // Get AI's hand
+        List<CardDisplay> aiHand = new List<CardDisplay>();
+        foreach (Transform t in playerHands[aiIndex]) aiHand.Add(t.GetComponent<CardDisplay>());
+
+        // AI Basic Strategy: Find the lowest single card that beat the last play
+        var validCard = aiHand.OrderBy(c => c.GetThirteenSortValue())
+                              .FirstOrDefault(c => lastPlayedCards.Count == 0 || c.GetThirteenSortValue() > lastPlayedCards.Max(l => l.GetThirteenSortValue()));
+
+        if (validCard != null)
+        {
+            List<CardDisplay> move = new List<CardDisplay> { validCard };
+            ExecuteMove(move);
+        }
+        else
+        {
+            Debug.Log("AI " + aiIndex + " Passes");
+        }
+
+        EndTurn();
+    }
+
+    private void ExecuteMove(List<CardDisplay> cardsToMove)
+    {
+        // Clear old cards from the discard pile
+        foreach (Transform child in discardPile) Destroy(child.gameObject);
+
+        float totalWidth = (cardsToMove.Count - 1) * discardSpacing;
+        float startX = -totalWidth / 2f;
+
+        for (int i = 0; i < cardsToMove.Count; i++)
+        {
+            cardsToMove[i].transform.SetParent(discardPile);
+            cardsToMove[i].transform.localPosition = new Vector3(startX + (i * discardSpacing), 0, i * -0.01f);
+            cardsToMove[i].GetComponent<SpriteRenderer>().sortingOrder = 100 + i;
+            cardsToMove[i].GetComponent<BoxCollider2D>().enabled = false;
+            cardsToMove[i].ResetSelectionState();
+        }
+
+        lastPlayedCards = cardsToMove;
+        lastHandType = HandLogic.GetHandType(cardsToMove);
+        SortPlayer1Hand();
     }
 }

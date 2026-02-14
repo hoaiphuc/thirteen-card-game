@@ -66,4 +66,11 @@ public class CardDisplay : MonoBehaviour
         // Multiply rank by 4 and add suit to get a unique weight
         return (thirteenRank * 4) + suit;
     }
+
+    public void ResetSelectionState()
+    {
+        isSelected = false;
+        // Ensure it is not floating up
+        transform.localPosition = new Vector3(transform.localPosition.x, 0, transform.localPosition.z);
+    }
 }
